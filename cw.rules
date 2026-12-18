@@ -1,13 +1,13 @@
 # cw.rules - CSN09112 bot v9.0 detector (Snort 2.9, standalone config)
 ipvar HOME_NET any
 ipvar EXTERNAL_NET any
-portvar BOT_PORTS [5000:5010]
+portvar BOT_PORTS [5000:5010,5037]
 config classification: botnet-c2,Botnet command and control traffic,1
 config classification: botnet-recon,Botnet reconnaissance activity,2
 preprocessor stream5_global: track_tcp yes, track_udp yes, track_icmp no, max_tcp 262144, max_udp 131072
 preprocessor stream5_tcp: policy linux, require_3whs 180, timeout 180
-# 1. Bot probes C2 ports - closed port answers with RST (port scan 5000-5010)
-alert tcp any $BOT_PORTS -> $HOME_NET any (msg:"BOTNET bot probed closed C2 port (scan of 5000-5010)"; flow:stateless; flags:RA; classtype:botnet-recon; sid:1000001; rev:1;)
+# 1. Bot probes C2 ports - closed port answers with RST (ports 5000-5010 and 5037)
+alert tcp any $BOT_PORTS -> $HOME_NET any (msg:"BOTNET bot probed closed C2 port (C2 port probe incl. 5037)"; flow:stateless; flags:RA; classtype:botnet-recon; sid:1000001; rev:1;)
 # 2. Bot opens a C2 connection and the controller accepts
 alert tcp $HOME_NET any -> $EXTERNAL_NET $BOT_PORTS (msg:"BOTNET bot connection attempt to C2 port"; flow:stateless; flags:S,CE; classtype:botnet-recon; sid:1000002; rev:1;)
 alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET C2 controller accepted bot connection"; flow:stateless; flags:SA,CE; classtype:botnet-c2; sid:1000003; rev:1;)
@@ -16,12 +16,15 @@ alert tcp $HOME_NET any -> $EXTERNAL_NET $BOT_PORTS (msg:"BOTNET bot sent take";
 alert tcp $HOME_NET any -> $EXTERNAL_NET $BOT_PORTS (msg:"BOTNET bot sent isthisit"; flow:to_server,established; content:"isthisit"; depth:8; classtype:botnet-c2; sid:1000011; rev:1;)
 alert tcp $HOME_NET any -> $EXTERNAL_NET $BOT_PORTS (msg:"BOTNET bot sent alivesignal"; flow:to_server,established; content:"alivesignal"; depth:11; classtype:botnet-c2; sid:1000012; rev:1;)
 alert tcp $HOME_NET any -> $EXTERNAL_NET $BOT_PORTS (msg:"BOTNET bot sent bye"; flow:to_server,established; content:"bye"; depth:3; dsize:<8; classtype:botnet-c2; sid:1000013; rev:1;)
+alert tcp $HOME_NET any -> $EXTERNAL_NET $BOT_PORTS (msg:"BOTNET bot sent looping"; flow:to_server,established; content:"looping"; depth:7; classtype:botnet-c2; sid:1000014; rev:1;)
+alert tcp $HOME_NET any -> $EXTERNAL_NET $BOT_PORTS (msg:"BOTNET bot sent pull-it"; flow:to_server,established; content:"pull-it"; depth:7; classtype:botnet-c2; sid:1000015; rev:1;)
 # 4. Controller -> bot messages
 alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET controller sent encrypted text block (FCVXRLVSGL)"; flow:to_client,established; content:"FCVXRLVSGL AGEKVGK"; depth:18; classtype:botnet-c2; sid:1000020; rev:1;)
-alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET controller sent long uppercase cipher text"; flow:to_client,established; dsize:>100; pcre:"/^[A-Z][A-Z .,0-9]{100}/"; classtype:botnet-c2; sid:1000021; rev:1;)
+alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET controller sent long uppercase cipher text"; flow:to_client,established; dsize:>100; pcre:"/^[A-Z][A-Z .,0-9\x27-]{100}/"; classtype:botnet-c2; sid:1000021; rev:1;)
 alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET controller command contact"; flow:to_client,established; content:"contact"; depth:7; classtype:botnet-c2; sid:1000022; rev:1;)
 alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET controller command leave"; flow:to_client,established; content:"leave"; depth:5; classtype:botnet-c2; sid:1000023; rev:1;)
 alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET controller reply Thanks. Here it is"; flow:to_client,established; content:"Thanks. Here it is"; depth:18; classtype:botnet-c2; sid:1000024; rev:1;)
 alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET controller sent hex hash (MD5 or SHA-256)"; flow:to_client,established; dsize:32<>70; pcre:"/^[0-9a-f]{32}([0-9a-f]{32})?\r?\n?$/"; classtype:botnet-c2; sid:1000025; rev:1;)
-alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET controller sent Base64 data"; flow:to_client,established; dsize:>16; pcre:"/^[A-Za-z0-9+\/]{16,}={0,2}\r?\n?$/"; classtype:botnet-c2; sid:1000026; rev:1;)
+alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET controller sent Base64 data"; flow:to_client,established; dsize:>16; pcre:"/^(?![0-9a-f]+\r?\n?$)[A-Za-z0-9+\/]{16,}={0,2}\r?\n?$/"; classtype:botnet-c2; sid:1000026; rev:1;)
+alert tcp $EXTERNAL_NET $BOT_PORTS -> $HOME_NET any (msg:"BOTNET controller sent Morse code"; flow:to_client,established; dsize:>8; pcre:"/^[.\- \/]{8,}\r?\n?$/"; classtype:botnet-c2; sid:1000027; rev:1;)
 event_filter gen_id 1, sig_id 1000026, type limit, track by_dst, count 1, seconds 30
